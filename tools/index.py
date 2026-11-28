@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Check the index, and publish package versions into it.
+"""Check the index, and publish package and core versions into it.
 
     python3 tools/index.py check [--base REF]
     python3 tools/index.py publish REPOSITORY [COMMIT]
+    python3 tools/index.py publish-core ADDRESS [COMMIT]
 
-``check`` validates every record under ``packages/``. With ``--base`` it also
-refuses any change to a record that exists at REF: published versions are
-immutable. ``publish`` reads ``elisa-package.json`` from a package repository
-at COMMIT (default: the head of its default branch), adds the commit, and
-writes ``packages/NAME/VERSION.json`` after the same validation.
+``check`` validates every record under ``packages/`` and ``core/``. With
+``--base`` it also refuses any change to a record that exists at REF:
+published versions are immutable. ``publish`` reads ``elisa-package.json``
+from a package repository at COMMIT (default: the head of its default
+branch), adds the commit, and writes ``packages/NAME/VERSION.json`` after the
+same validation. ``publish-core`` reads the version, licence and Python
+requirement from ``pyproject.toml`` of the agent core at the ``https`` ADDRESS
+and writes ``core/VERSION.json``.
 
 Only the Python standard library and git are needed.
 """
@@ -26,6 +30,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ROOT / "packages"
+CORE = ROOT / "core"
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 VERSION = re.compile(r"[0-9]+(\.[0-9]+){0,3}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -36,6 +41,8 @@ FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*")
 RECORD_KEYS = {"elisa-package", "name", "version", "summary", "code", "requires",
                "contributes", "blobs"}
 BLOB_KEYS = {"name", "sha256", "bytes", "sources", "license", "attribution", "optional"}
+CORE_KEYS = {"elisa-agent-core", "version", "code", "requires"}
+PYTHON = re.compile(r">=[0-9]+(\.[0-9]+){0,2}")
 
 
 def text(value: Any, pattern: re.Pattern[str]) -> bool:
@@ -53,6 +60,36 @@ def source_problem(source: Any) -> str | None:
     return "a source is neither {url, doi} nor {huggingface, revision (40 hex), file}"
 
 
+def code_problems(code: Any) -> list[str]:
+    """Every reason a record's ``code`` may not be published."""
+    if not isinstance(code, dict) or set(code) != {"git", "commit", "license"}:
+        return ["code must have exactly git, commit and license"]
+    found = []
+    if not isinstance(code["git"], str) or not code["git"].startswith("https://"):
+        found.append("code.git must be an https address")
+    if not text(code["commit"], COMMIT):
+        found.append("code.commit must be 40 hexadecimal digits")
+    if not text(code["license"], LICENSE):
+        found.append("code.license must be an SPDX licence expression; "
+                     "code without a licence may not be used by anyone else")
+    return found
+
+
+def core_problems(record: Any) -> list[str]:
+    """Every reason a core release record may not be published."""
+    if not isinstance(record, dict) or record.get("elisa-agent-core") != 1:
+        return ["not an elisa-agent-core record of version 1"]
+    found = [f"unknown field {key}" for key in sorted(set(record) - CORE_KEYS)]
+    if not text(record.get("version"), VERSION):
+        found.append("version must be dotted numbers")
+    found.extend(code_problems(record.get("code")))
+    requires = record.get("requires")
+    if (not isinstance(requires, dict) or set(requires) != {"python"}
+            or not text(requires["python"], PYTHON)):
+        found.append("requires must have exactly python, as >=VERSION")
+    return found
+
+
 def problems(record: Any) -> list[str]:
     """Every reason a record may not be published."""
     if not isinstance(record, dict) or record.get("elisa-package") != 1:
@@ -64,17 +101,7 @@ def problems(record: Any) -> list[str]:
         found.append("version must be dotted numbers")
     if not isinstance(record.get("summary"), str) or not record["summary"].strip():
         found.append("summary is missing")
-    code = record.get("code")
-    if not isinstance(code, dict) or set(code) != {"git", "commit", "license"}:
-        found.append("code must have exactly git, commit and license")
-    else:
-        if not isinstance(code["git"], str) or not code["git"].startswith("https://"):
-            found.append("code.git must be an https address")
-        if not text(code["commit"], COMMIT):
-            found.append("code.commit must be 40 hexadecimal digits")
-        if not text(code["license"], LICENSE):
-            found.append("code.license must be an SPDX licence expression; "
-                         "code without a licence may not be used by anyone else")
+    found.extend(code_problems(record.get("code")))
     requires = record.get("requires")
     if (not isinstance(requires, dict) or not isinstance(requires.get("core"), str)
             or not requires["core"].startswith(">=") or not text(requires["core"][2:], VERSION)):
@@ -125,51 +152,51 @@ def git(*arguments: str, cwd: Path = ROOT) -> str:
     return done.stdout
 
 
+def record_failures(path: Path) -> list[str]:
+    """Why the file at ``path`` under ``packages/`` or ``core/`` may not stay."""
+    place = path.relative_to(ROOT)
+    core = CORE in path.parents
+    depth = len(path.relative_to(CORE if core else PACKAGES).parts)
+    if path.suffix != ".json" or depth != (1 if core else 2):
+        where = "core/VERSION.json" if core else "packages/NAME/VERSION.json"
+        return [f"{place}: only {where} belongs here"]
+    try:
+        record = json.loads(path.read_text())
+    except ValueError as error:
+        return [f"{place}: not JSON ({error})"]
+    found = core_problems(record) if core else problems(record)
+    if not found and core and record["version"] != path.stem:
+        found.append("its version does not match its path")
+    if not found and not core and (record["name"], record["version"]) != (path.parent.name,
+                                                                           path.stem):
+        found.append("its name and version do not match its path")
+    return [f"{place}: {problem}" for problem in found]
+
+
 def check(base: str | None) -> int:
-    failures = []
-    for path in sorted(PACKAGES.glob("**/*")):
-        if path.is_dir() or path.name == ".gitkeep":
-            continue
-        place = path.relative_to(ROOT)
-        if path.suffix != ".json" or len(path.relative_to(PACKAGES).parts) != 2:
-            failures.append(f"{place}: only packages/NAME/VERSION.json belongs here")
-            continue
-        try:
-            record = json.loads(path.read_text())
-        except ValueError as error:
-            failures.append(f"{place}: not JSON ({error})")
-            continue
-        found = problems(record)
-        if not found and (record["name"], record["version"]) != (path.parent.name, path.stem):
-            found.append("its name and version do not match its path")
-        failures.extend(f"{place}: {problem}" for problem in found)
+    records = [path for directory in (PACKAGES, CORE) for path in sorted(directory.glob("**/*"))
+               if not path.is_dir() and path.name != ".gitkeep"]
+    failures = [failure for path in records for failure in record_failures(path)]
     if base is not None:
-        changed = git("diff", "--name-status", "--no-renames", base, "--", "packages").splitlines()
+        changed = git("diff", "--name-status", "--no-renames", base, "--", "packages",
+                      "core").splitlines()
         failures.extend(f"{line.split(maxsplit=1)[1]}: a published version may not be changed "
                         "or removed; publish a new version" for line in changed
                         if not line.startswith("A"))
     for failure in failures:
         print(failure, file=sys.stderr)
-    print(f"{'FAILED' if failures else 'ok'}: {len(list(PACKAGES.glob('*/*.json')))} records")
+    print(f"{'FAILED' if failures else 'ok'}: {len(records)} records")
     return 1 if failures else 0
 
 
-def publish(repository: str, commit: str | None) -> int:
-    with tempfile.TemporaryDirectory() as scratch:
-        clone = Path(scratch) / "package"
-        git("clone", "--quiet", repository, str(clone))
-        if commit is not None:
-            git("checkout", "--quiet", commit, cwd=clone)
-        head = git("rev-parse", "HEAD", cwd=clone).strip()
-        record = json.loads((clone / "elisa-package.json").read_text())
-    if isinstance(record, dict) and isinstance(record.get("code"), dict):
-        record["code"]["commit"] = head
-    found = problems(record)
-    if found:
-        for problem in found:
-            print(f"{repository}: {problem}", file=sys.stderr)
-        return 1
-    path = PACKAGES / record["name"] / f"{record['version']}.json"
+def refused(found: list[str], origin: str) -> int:
+    for problem in found:
+        print(f"{origin}: {problem}", file=sys.stderr)
+    return 1
+
+
+def write_record(path: Path, record: dict[str, Any], head: str) -> int:
+    """Write a validated record, unless its version is already published."""
     if path.exists():
         print(f"{path.relative_to(ROOT)} is already published; publish a new version",
               file=sys.stderr)
@@ -180,6 +207,47 @@ def publish(repository: str, commit: str | None) -> int:
     return 0
 
 
+def read_at(repository: str, commit: str | None, name: str) -> tuple[str, str]:
+    """The commit a clone of ``repository`` is at, and the text of its file ``name``."""
+    with tempfile.TemporaryDirectory() as scratch:
+        clone = Path(scratch) / "clone"
+        git("clone", "--quiet", repository, str(clone))
+        if commit is not None:
+            git("checkout", "--quiet", commit, cwd=clone)
+        return git("rev-parse", "HEAD", cwd=clone).strip(), (clone / name).read_text()
+
+
+def publish(repository: str, commit: str | None) -> int:
+    head, described = read_at(repository, commit, "elisa-package.json")
+    record = json.loads(described)
+    if isinstance(record, dict) and isinstance(record.get("code"), dict):
+        record["code"]["commit"] = head
+    found = problems(record)
+    if found:
+        return refused(found, repository)
+    return write_record(PACKAGES / record["name"] / f"{record['version']}.json", record, head)
+
+
+def project_field(project: str, name: str) -> str | None:
+    """The string value of ``name`` in the ``[project]`` table of a pyproject file."""
+    table = re.search(r"^\[project\]\s*$(.*?)(?=^\[|\Z)", project, re.MULTILINE | re.DOTALL)
+    found = table and re.search(rf'^{re.escape(name)}\s*=\s*"([^"]*)"\s*$', table.group(1),
+                                re.MULTILINE)
+    return found.group(1) if found else None
+
+
+def publish_core(address: str, commit: str | None) -> int:
+    head, project = read_at(address, commit, "pyproject.toml")
+    record = {"elisa-agent-core": 1, "version": project_field(project, "version"),
+              "code": {"git": address, "commit": head,
+                       "license": project_field(project, "license")},
+              "requires": {"python": project_field(project, "requires-python")}}
+    found = core_problems(record)
+    if found:
+        return refused(found, address)
+    return write_record(CORE / f"{record['version']}.json", record, head)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -188,9 +256,14 @@ def main() -> int:
     publishing = commands.add_parser("publish")
     publishing.add_argument("repository")
     publishing.add_argument("commit", nargs="?")
+    core = commands.add_parser("publish-core")
+    core.add_argument("address")
+    core.add_argument("commit", nargs="?")
     arguments = parser.parse_args()
     if arguments.command == "check":
         return check(arguments.base)
+    if arguments.command == "publish-core":
+        return publish_core(arguments.address, arguments.commit)
     return publish(arguments.repository, arguments.commit)
 
 

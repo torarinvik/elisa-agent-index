@@ -2,7 +2,8 @@
 
 The index of expert packages for the [Elisa agent](https://github.com/torarinvik/elisa-agent).
 It holds metadata only: one immutable record per published package version,
-`packages/NAME/VERSION.json`. The code stays in each package's own git
+`packages/NAME/VERSION.json`, and one per release of the agent core,
+`core/VERSION.json`. The code stays in each package's own git
 repository and the weights and data stay where they are published.
 
     elisa-agent add nca-zipa             # the highest published version
@@ -54,6 +55,33 @@ and open a pull request with the new file. A record is refused when
 
 Published versions are never changed or removed; a correction is a new
 version. The check on every pull request enforces this.
+
+## The agent core
+
+The index also pins each release of the agent core itself, one immutable
+record per version in `core/VERSION.json`:
+
+```json
+{
+  "elisa-agent-core": 1,
+  "version": "0.1.0",
+  "code": {"git": "https://github.com/owner/elisa-agent", "commit": "<40 hex>", "license": "MIT"},
+  "requires": {"python": ">=3.11"}
+}
+```
+
+    elisapkg agent install          # the highest published core version
+    elisapkg agent install 0.1.0
+
+`elisapkg agent install` creates a Python environment and installs the core
+at the recorded commit into it. To publish the core at a commit:
+
+    python3 tools/index.py publish-core https://github.com/owner/elisa-agent [COMMIT]
+    python3 tools/index.py check
+
+The version, licence and Python requirement are read from the `[project]`
+table of the core's `pyproject.toml`. A core without a licence is refused,
+like a package, and a published core version is never changed or removed.
 
 ## Trust
 

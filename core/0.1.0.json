@@ -1,0 +1,12 @@
+{
+  "elisa-agent-core": 1,
+  "version": "0.1.0",
+  "code": {
+    "git": "https://github.com/torarinvik/elisa-agent",
+    "commit": "f06d738ff1017ef43ba33edc6db840cd2c435122",
+    "license": "0BSD"
+  },
+  "requires": {
+    "python": ">=3.11"
+  }
+}
