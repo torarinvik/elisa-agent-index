@@ -66,21 +66,31 @@ record per version in `core/VERSION.json`:
   "elisa-agent-core": 1,
   "version": "0.1.0",
   "code": {"git": "https://github.com/owner/elisa-agent", "commit": "<40 hex>", "license": "MIT"},
-  "requires": {"python": ">=3.11"}
+  "requires": {"python": ">=3.11"},
+  "lock": {"file": "requirements.lock", "sha256": "<64 hex>"}
 }
 ```
+
+`lock` is optional. It names a requirements file in the core at that commit
+that pins every dependency of the core, and what builds it, by hash, together
+with the SHA-256 of the file itself.
 
     elisapkg agent install          # the highest published core version
     elisapkg agent install 0.1.0
 
 `elisapkg agent install` creates a Python environment and installs the core
-at the recorded commit into it. To publish the core at a commit:
+at the recorded commit into it. With a `lock` it refuses a requirements file
+whose digest differs from the record, installs exactly the dependencies the
+file pins, each checked against its hash, and resolves nothing else. Without
+one it lets the installer resolve the dependencies and says that they are not
+pinned. To publish the core at a commit:
 
     python3 tools/index.py publish-core https://github.com/owner/elisa-agent [COMMIT]
     python3 tools/index.py check
 
 The version, licence and Python requirement are read from the `[project]`
-table of the core's `pyproject.toml`. A core without a licence is refused,
+table of the core's `pyproject.toml`, and `lock` is recorded when the core has
+a `requirements.lock` at its root. A core without a licence is refused,
 like a package, and a published core version is never changed or removed.
 
 ## Trust

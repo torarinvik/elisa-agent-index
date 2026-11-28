@@ -12,7 +12,8 @@ from a package repository at COMMIT (default: the head of its default
 branch), adds the commit, and writes ``packages/NAME/VERSION.json`` after the
 same validation. ``publish-core`` reads the version, licence and Python
 requirement from ``pyproject.toml`` of the agent core at the ``https`` ADDRESS
-and writes ``core/VERSION.json``.
+and writes ``core/VERSION.json``. When the core has a ``requirements.lock`` at
+that commit, the record names it with its SHA-256 as ``lock``.
 
 Only the Python standard library and git are needed.
 """
@@ -20,6 +21,7 @@ Only the Python standard library and git are needed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -41,7 +43,9 @@ FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*")
 RECORD_KEYS = {"elisa-package", "name", "version", "summary", "code", "requires",
                "contributes", "blobs"}
 BLOB_KEYS = {"name", "sha256", "bytes", "sources", "license", "attribution", "optional"}
-CORE_KEYS = {"elisa-agent-core", "version", "code", "requires"}
+CORE_KEYS = {"elisa-agent-core", "version", "code", "requires", "lock"}
+# The hashed requirements file a core repository may keep at its root.
+CORE_LOCK = "requirements.lock"
 PYTHON = re.compile(r">=[0-9]+(\.[0-9]+){0,2}")
 
 
@@ -87,6 +91,11 @@ def core_problems(record: Any) -> list[str]:
     if (not isinstance(requires, dict) or set(requires) != {"python"}
             or not text(requires["python"], PYTHON)):
         found.append("requires must have exactly python, as >=VERSION")
+    lock = record.get("lock")
+    if "lock" in record and (not isinstance(lock, dict) or set(lock) != {"file", "sha256"}
+                             or not text(lock["file"], FILE)
+                             or not text(lock["sha256"], DIGEST)):
+        found.append("lock must have exactly file, a relative path, and sha256 (64 hex)")
     return found
 
 
@@ -207,18 +216,23 @@ def write_record(path: Path, record: dict[str, Any], head: str) -> int:
     return 0
 
 
-def read_at(repository: str, commit: str | None, name: str) -> tuple[str, str]:
-    """The commit a clone of ``repository`` is at, and the text of its file ``name``."""
+def read_at(repository: str, commit: str | None, name: str,
+            optional: str | None = None) -> tuple[str, str, bytes | None]:
+    """The commit a clone of ``repository`` is at, the text of its file ``name``,
+    and the bytes of its regular file ``optional`` when it has one."""
     with tempfile.TemporaryDirectory() as scratch:
         clone = Path(scratch) / "clone"
         git("clone", "--quiet", repository, str(clone))
         if commit is not None:
             git("checkout", "--quiet", commit, cwd=clone)
-        return git("rev-parse", "HEAD", cwd=clone).strip(), (clone / name).read_text()
+        extra = clone / optional if optional is not None else None
+        present = extra is not None and extra.is_file() and not extra.is_symlink()
+        return (git("rev-parse", "HEAD", cwd=clone).strip(), (clone / name).read_text(),
+                extra.read_bytes() if extra is not None and present else None)
 
 
 def publish(repository: str, commit: str | None) -> int:
-    head, described = read_at(repository, commit, "elisa-package.json")
+    head, described, _ = read_at(repository, commit, "elisa-package.json")
     record = json.loads(described)
     if isinstance(record, dict) and isinstance(record.get("code"), dict):
         record["code"]["commit"] = head
@@ -237,11 +251,13 @@ def project_field(project: str, name: str) -> str | None:
 
 
 def publish_core(address: str, commit: str | None) -> int:
-    head, project = read_at(address, commit, "pyproject.toml")
-    record = {"elisa-agent-core": 1, "version": project_field(project, "version"),
+    head, project, lock = read_at(address, commit, "pyproject.toml", CORE_LOCK)
+    record: dict[str, Any] = {"elisa-agent-core": 1, "version": project_field(project, "version"),
               "code": {"git": address, "commit": head,
                        "license": project_field(project, "license")},
               "requires": {"python": project_field(project, "requires-python")}}
+    if lock is not None:
+        record["lock"] = {"file": CORE_LOCK, "sha256": hashlib.sha256(lock).hexdigest()}
     found = core_problems(record)
     if found:
         return refused(found, address)
