@@ -1,0 +1,19 @@
+{
+  "elisa-package": 1,
+  "name": "nca-epitran",
+  "version": "0.1.0",
+  "summary": "Spelt text said in the International Phonetic Alphabet by Epitran, for the writings it has rules for.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-epitran",
+    "license": "0BSD",
+    "commit": "63d004b236dc60f5ac4213b3eaf8ecbaedfcac6c"
+  },
+  "requires": {
+    "core": ">=0.1.0",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.epitran"
+  ],
+  "blobs": []
+}

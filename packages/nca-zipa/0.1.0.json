@@ -1,0 +1,50 @@
+{
+  "elisa-package": 1,
+  "name": "nca-zipa",
+  "version": "0.1.0",
+  "summary": "Speech written down in the International Phonetic Alphabet by the ZIPA phone recogniser.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-zipa",
+    "license": "0BSD",
+    "commit": "854be568df1fa8ef5aff15833c22fcae5a887799"
+  },
+  "requires": {
+    "core": ">=0.1.0",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.zipa"
+  ],
+  "blobs": [
+    {
+      "name": "small/model.fp16.onnx",
+      "sha256": "d45770f69fe348cb60ffd3a6ce797d041ffeed83b939c480e0585ed8e3e4474d",
+      "bytes": 131607660,
+      "sources": [
+        {
+          "huggingface": "anyspeech/zipa-small-crctc-500k",
+          "revision": "dfe87c97662606fa6db90ad06f627d4363314744",
+          "file": "model.fp16.onnx"
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "attribution": "Jian Zhu, Farhan Samir, Eleanor Chodroff, David R. Mortensen: ZIPA: A family of efficient models for multilingual phone recognition, ACL 2025; https://github.com/lingjzhu/zipa; used unchanged",
+      "optional": false
+    },
+    {
+      "name": "large/model.fp16.onnx",
+      "sha256": "7690da707be1658c1a8f7abba39c08513c32bd02ab0f4c4b3e9675aadf53d4f6",
+      "bytes": 604303102,
+      "sources": [
+        {
+          "huggingface": "anyspeech/zipa-large-crctc-500k",
+          "revision": "62c7a6e31f5035045de2538448a46b037948a206",
+          "file": "model.fp16.onnx"
+        }
+      ],
+      "license": "CC-BY-4.0",
+      "attribution": "Jian Zhu, Farhan Samir, Eleanor Chodroff, David R. Mortensen: ZIPA: A family of efficient models for multilingual phone recognition, ACL 2025; https://github.com/lingjzhu/zipa; used unchanged",
+      "optional": true
+    }
+  ]
+}
