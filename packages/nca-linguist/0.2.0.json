@@ -1,0 +1,19 @@
+{
+  "elisa-package": 1,
+  "name": "nca-linguist",
+  "version": "0.2.0",
+  "summary": "Rules found in a small data set of a language never met: number systems, forms of words, related words.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-linguist",
+    "license": "0BSD",
+    "commit": "30ab9e6eb3170d9b01011afab007b192650afce0"
+  },
+  "requires": {
+    "core": ">=0.1.0",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.linguist"
+  ],
+  "blobs": []
+}
