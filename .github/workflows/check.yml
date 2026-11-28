@@ -1,0 +1,26 @@
+name: Check records
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate records and refuse changes to published versions
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            python3 tools/index.py check --base "origin/${{ github.base_ref }}"
+          elif git rev-parse --verify --quiet "${{ github.event.before }}^{commit}" >/dev/null; then
+            python3 tools/index.py check --base "${{ github.event.before }}"
+          else
+            python3 tools/index.py check
+          fi
