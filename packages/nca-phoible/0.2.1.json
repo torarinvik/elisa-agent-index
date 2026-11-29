@@ -1,0 +1,38 @@
+{
+  "elisa-package": 1,
+  "name": "nca-phoible",
+  "version": "0.2.1",
+  "summary": "The sounds of 2,186 languages as PHOIBLE lists them, and how common each sound is among them.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-phoible",
+    "license": "0BSD",
+    "commit": "43df6738716e1b1794b6459e351142b866a2c8b5"
+  },
+  "requires": {
+    "core": ">=0.1.0",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.phoible"
+  ],
+  "blobs": [
+    {
+      "name": "phoible-v2.0.1.zip",
+      "sha256": "665dd3efaf0c97756ef8c4f86edac9fe888263a3bdbdc7c297ab8142fc04afb7",
+      "bytes": 1899384,
+      "sources": [
+        {
+          "url": "https://zenodo.org/api/records/2677911/files/cldf-datasets/phoible-v2.0.1.zip/content",
+          "doi": "10.5281/zenodo.2677911"
+        }
+      ],
+      "license": "CC-BY-SA-3.0",
+      "attribution": "Steven Moran and Daniel McCloy (eds.) 2019. PHOIBLE 2.0. Jena: Max Planck Institute for the Science of Human History. https://phoible.org; version 2.0.1 as a CLDF data set; used unchanged",
+      "optional": false
+    }
+  ],
+  "lock": {
+    "file": "requirements.lock",
+    "sha256": "2d9a36c6db826722e020a386149da3d77630f30fcd8cfb13561abd67dd5f1b1e"
+  }
+}
