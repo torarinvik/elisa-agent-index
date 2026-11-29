@@ -1,0 +1,19 @@
+{
+  "elisa-package": 1,
+  "name": "nca-grids",
+  "version": "0.5.0",
+  "summary": "Rules of puzzles laid out as grids of values with one missing (matrices, series, analogies), learned by parts and taught between agents.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-grids",
+    "license": "0BSD",
+    "commit": "db203a697cdfdce74ed8a25c906ec93b837dfaf5"
+  },
+  "requires": {
+    "core": ">=0.1.4",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.grids"
+  ],
+  "blobs": []
+}
