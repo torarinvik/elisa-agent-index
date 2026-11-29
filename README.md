@@ -10,7 +10,8 @@ repository and the weights and data stay where they are published.
     elisa-agent add nca-zipa@0.1.0 --with large/model.fp16.onnx
 
 `add` installs the code at the recorded commit and downloads each required
-file, refusing bytes whose size or SHA-256 differ from the record.
+file, refusing bytes whose size or SHA-256 differ from the record. When the
+record names a `lock`, it installs exactly the dependencies that file pins.
 
 ## A record
 
@@ -26,7 +27,8 @@ file, refusing bytes whose size or SHA-256 differ from the record.
      "sources": [{"huggingface": "owner/model", "revision": "<40 hex>", "file": "model.onnx"}],
      "license": "CC-BY-4.0", "attribution": "Authors, title, year, address; changes made",
      "optional": false}
-  ]
+  ],
+  "lock": {"file": "requirements.lock", "sha256": "<64 hex>"}
 }
 ```
 
@@ -37,11 +39,24 @@ file, refusing bytes whose size or SHA-256 differ from the record.
 - Weights may ship inside a distribution when each file is at most 16 MiB and
   all together at most 32 MiB. Larger weights are blobs. Data sets are always
   blobs. Formats that can run code when loaded are not accepted.
+- `lock` is optional. It names a requirements file in the package at that
+  commit, with the SHA-256 of the file itself. The file pins by hash every
+  dependency the package adds to those the core's own lock pins, for every
+  platform, and what builds the package when the core does not already pin
+  it. With a `lock`, `add` refuses a file whose digest differs from the
+  record, installs exactly what it pins, each file checked against its hash,
+  and then the package itself without resolving or downloading anything
+  more. It refuses a lock that would change the version of anything already
+  installed, so a package cannot move what the core's lock pins. Without a
+  `lock` the installer resolves the dependencies and `add` says that they are
+  not pinned.
 
 ## Publishing a version
 
 A package keeps `elisa-package.json` at the root of its repository, without
-`code.commit`. To publish the version at a commit:
+`code.commit` and without `lock`: `publish` records the commit, and the
+digest of `requirements.lock` when the package has that file at its root. To
+publish the version at a commit:
 
     python3 tools/index.py publish https://github.com/owner/nca-example [COMMIT]
     python3 tools/index.py check

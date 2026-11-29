@@ -10,10 +10,10 @@
 published versions are immutable. ``publish`` reads ``elisa-package.json``
 from a package repository at COMMIT (default: the head of its default
 branch), adds the commit, and writes ``packages/NAME/VERSION.json`` after the
-same validation. ``publish-core`` reads the version, licence and Python
+same validation. When the package has a ``requirements.lock`` at that commit,
+the record names it with its SHA-256 as ``lock``. ``publish-core`` reads the version, licence and Python
 requirement from ``pyproject.toml`` of the agent core at the ``https`` ADDRESS
-and writes ``core/VERSION.json``. When the core has a ``requirements.lock`` at
-that commit, the record names it with its SHA-256 as ``lock``.
+and writes ``core/VERSION.json``, with ``lock`` in the same way.
 
 Only the Python standard library and git are needed.
 """
@@ -41,11 +41,11 @@ LICENSE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+-]*( (WITH|AND|OR) [A-Za-z0-9][A-Z
 HUGGINGFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
 FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*")
 RECORD_KEYS = {"elisa-package", "name", "version", "summary", "code", "requires",
-               "contributes", "blobs"}
+               "contributes", "blobs", "lock"}
 BLOB_KEYS = {"name", "sha256", "bytes", "sources", "license", "attribution", "optional"}
 CORE_KEYS = {"elisa-agent-core", "version", "code", "requires", "lock"}
-# The hashed requirements file a core repository may keep at its root.
-CORE_LOCK = "requirements.lock"
+# The hashed requirements file a package or core repository may keep at its root.
+LOCK = "requirements.lock"
 PYTHON = re.compile(r">=[0-9]+(\.[0-9]+){0,2}")
 
 
@@ -79,6 +79,15 @@ def code_problems(code: Any) -> list[str]:
     return found
 
 
+def lock_problems(record: dict[str, Any]) -> list[str]:
+    """Every reason a record's ``lock``, when it has one, may not be published."""
+    lock = record.get("lock")
+    if "lock" not in record or (isinstance(lock, dict) and set(lock) == {"file", "sha256"}
+                                and text(lock["file"], FILE) and text(lock["sha256"], DIGEST)):
+        return []
+    return ["lock must have exactly file, a relative path, and sha256 (64 hex)"]
+
+
 def core_problems(record: Any) -> list[str]:
     """Every reason a core release record may not be published."""
     if not isinstance(record, dict) or record.get("elisa-agent-core") != 1:
@@ -91,12 +100,7 @@ def core_problems(record: Any) -> list[str]:
     if (not isinstance(requires, dict) or set(requires) != {"python"}
             or not text(requires["python"], PYTHON)):
         found.append("requires must have exactly python, as >=VERSION")
-    lock = record.get("lock")
-    if "lock" in record and (not isinstance(lock, dict) or set(lock) != {"file", "sha256"}
-                             or not text(lock["file"], FILE)
-                             or not text(lock["sha256"], DIGEST)):
-        found.append("lock must have exactly file, a relative path, and sha256 (64 hex)")
-    return found
+    return [*found, *lock_problems(record)]
 
 
 def problems(record: Any) -> list[str]:
@@ -119,6 +123,7 @@ def problems(record: Any) -> list[str]:
     if (not isinstance(contributes, list) or not contributes
             or not all(isinstance(name, str) and name for name in contributes)):
         found.append("contributes must list at least one entry-point name")
+    found.extend(lock_problems(record))
     blobs = record.get("blobs")
     if not isinstance(blobs, list):
         return [*found, "blobs must be a list"]
@@ -232,10 +237,14 @@ def read_at(repository: str, commit: str | None, name: str,
 
 
 def publish(repository: str, commit: str | None) -> int:
-    head, described, _ = read_at(repository, commit, "elisa-package.json")
+    head, described, lock = read_at(repository, commit, "elisa-package.json", LOCK)
     record = json.loads(described)
     if isinstance(record, dict) and isinstance(record.get("code"), dict):
         record["code"]["commit"] = head
+    if isinstance(record, dict):
+        record.pop("lock", None)
+    if isinstance(record, dict) and lock is not None:
+        record["lock"] = {"file": LOCK, "sha256": hashlib.sha256(lock).hexdigest()}
     found = problems(record)
     if found:
         return refused(found, repository)
@@ -251,13 +260,13 @@ def project_field(project: str, name: str) -> str | None:
 
 
 def publish_core(address: str, commit: str | None) -> int:
-    head, project, lock = read_at(address, commit, "pyproject.toml", CORE_LOCK)
+    head, project, lock = read_at(address, commit, "pyproject.toml", LOCK)
     record: dict[str, Any] = {"elisa-agent-core": 1, "version": project_field(project, "version"),
               "code": {"git": address, "commit": head,
                        "license": project_field(project, "license")},
               "requires": {"python": project_field(project, "requires-python")}}
     if lock is not None:
-        record["lock"] = {"file": CORE_LOCK, "sha256": hashlib.sha256(lock).hexdigest()}
+        record["lock"] = {"file": LOCK, "sha256": hashlib.sha256(lock).hexdigest()}
     found = core_problems(record)
     if found:
         return refused(found, address)
