@@ -1,0 +1,19 @@
+{
+  "elisa-package": 1,
+  "name": "nca-worlds",
+  "version": "0.9.0",
+  "summary": "Sentences read into things and frames from text alone or from the marks of a page; small worlds found, sifted by the sentences before any answer, and what follows worked out in them; things arranged in rows and groups, or listed in the answers; what a frame means is learned from answers.",
+  "code": {
+    "git": "https://github.com/neuralcomputeragent/nca-worlds",
+    "license": "0BSD",
+    "commit": "b5dfedb417ca38e788f41382f39b8527714187be"
+  },
+  "requires": {
+    "core": ">=0.1.7",
+    "python": ">=3.11"
+  },
+  "contributes": [
+    "nca.worlds"
+  ],
+  "blobs": []
+}
